@@ -17,12 +17,15 @@
 package com.networknt.schema.keyword;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import com.networknt.schema.ExecutionContext;
 import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRef;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaContext;
 import com.networknt.schema.annotation.Annotation;
 import com.networknt.schema.path.NodePath;
+import com.networknt.schema.utils.SchemaRefs;
 
 import static com.networknt.schema.SpecificationVersionRange.MIN_DRAFT_2020_12;
 
@@ -192,6 +195,11 @@ public class UnevaluatedItemsValidator extends BaseKeywordValidator {
                 int size = node.size();
                 List<JsonNode> originalItems = walk && !this.schemaNode.isBoolean()
                         ? new ArrayList<>(node.values()) : Collections.emptyList();
+                JsonNode defaultNode = null;
+                if (walk && !this.schemaNode.isBoolean()
+                        && executionContext.getWalkConfig().getApplyDefaultsStrategy().shouldApplyArrayDefaults()) {
+                    defaultNode = getDefaultNode(this.schema, executionContext);
+                }
                 for (int x = validCount; x < size; x++) {
                     // The schema is either "false" or an object schema
                     if (!containsEvaluated.contains(x)) {
@@ -201,7 +209,12 @@ public class UnevaluatedItemsValidator extends BaseKeywordValidator {
                                     .evaluationPath(executionContext.getEvaluationPath()).locale(executionContext.getExecutionConfig().getLocale())
                                     .build());
                         } else if (walk) {
-                            this.schema.walk(executionContext, originalItems.get(x), rootNode, instanceLocation.append(x), true);
+                            JsonNode item = originalItems.get(x);
+                            if (item.isNull() && defaultNode != null && x < node.size()) {
+                                item = defaultNode.deepCopy();
+                                ((ArrayNode) node).set(x, item);
+                            }
+                            this.schema.walk(executionContext, item, rootNode, instanceLocation.append(x), true);
                         } else {
                             this.schema.validate(executionContext, node.get(x), rootNode, instanceLocation.append(x));
                         }
@@ -225,5 +238,16 @@ public class UnevaluatedItemsValidator extends BaseKeywordValidator {
                             .evaluationPath(executionContext.getEvaluationPath()).schemaLocation(this.schemaLocation)
                             .keyword("unevaluatedItems").value(true).build());
         }
+    }
+
+    private static JsonNode getDefaultNode(Schema schema, ExecutionContext executionContext) {
+        JsonNode result = schema.getSchemaNode().get("default");
+        if (result == null) {
+            SchemaRef schemaRef = SchemaRefs.from(schema, executionContext);
+            if (schemaRef != null) {
+                result = getDefaultNode(schemaRef.getSchema(), executionContext);
+            }
+        }
+        return result;
     }
 }

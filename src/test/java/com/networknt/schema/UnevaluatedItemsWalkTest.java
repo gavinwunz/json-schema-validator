@@ -89,4 +89,39 @@ class UnevaluatedItemsWalkTest {
                 {"outer":[{},{"added":1},{}]}
                 """), input);
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void validatingWalkAppliesArrayDefaultsToNullUnevaluatedItems(boolean applyArrayDefaults) {
+        Schema schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema("""
+                {"prefixItems":[true],"unevaluatedItems":{"type":"object","default":{"enabled":true}}}
+                """);
+        JsonNode input = JsonMapperFactory.getInstance().readTree("[null,null,null]");
+        Result result = schema.walk(input, true, context -> context.walkConfig(config -> config
+                .applyDefaultsStrategy(ApplyDefaultsStrategy.builder().applyArrayDefaults(applyArrayDefaults).build())));
+        if (applyArrayDefaults) {
+            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+            assertEquals(JsonMapperFactory.getInstance().readTree("""
+                    [null,{"enabled":true},{"enabled":true}]
+                    """), input);
+            assertNotSame(input.get(1), input.get(2));
+            assertNotSame(schema.getSchemaNode().at("/unevaluatedItems/default"), input.get(1));
+        } else {
+            assertEquals(List.of("/1", "/2"), result.getErrors().stream()
+                    .map(error -> error.getInstanceLocation().toString()).toList());
+            assertEquals(JsonMapperFactory.getInstance().readTree("[null,null,null]"), input);
+        }
+    }
+
+    @Test
+    void validatingWalkAppliesArrayDefaultThroughRef() {
+        Schema schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema("""
+                {"$defs":{"item":{"type":"integer","default":7}},"unevaluatedItems":{"$ref":"#/$defs/item"}}
+                """);
+        JsonNode input = JsonMapperFactory.getInstance().readTree("[1,null]");
+        Result result = schema.walk(input, true, context -> context.walkConfig(config -> config
+                .applyDefaultsStrategy(ApplyDefaultsStrategy.builder().applyArrayDefaults(true).build())));
+        assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+        assertEquals(JsonMapperFactory.getInstance().readTree("[1,7]"), input);
+    }
 }

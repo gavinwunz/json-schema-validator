@@ -13,6 +13,7 @@ This project does not adhere to [Semantic Versioning](https://semver.org/) and m
 ### Fixed
 
 - With Draft 2019-09, `unevaluatedItems` now also applies to the items that match `contains`. Only Draft 2020-12 and later produce the `contains` annotation, including when a newer schema references an older one.
+- With array defaults enabled, a validating walk now replaces a `null` unevaluated item with a copy of the `unevaluatedItems` default, as `items` does. [#1566](https://github.com/networknt/json-schema-validator/issues/1566)
 - `unevaluatedItems` subschemas now receive the document root for nested arrays. Validating walks apply defaults and invoke child listeners for unevaluated items.
 - A custom error message with braces that are not valid `MessageFormat` arguments, such as `Use the form {name}`, is now reported as written. Reading it used to throw `IllegalArgumentException`.
 - Reusing a `SchemaLoader.Builder` no longer modifies previously built loaders or adds duplicate automatic remote resource loaders.
